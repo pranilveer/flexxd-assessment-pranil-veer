@@ -1,0 +1,9 @@
+# Part 1: Assumptions
+
+Before writing code, here are the key gaps in the brief and the assumptions made (with justifications):
+
+- **Flat 1-credit-per-visit deduction (`pricePerVisit` is for settlement/display):** The brief states venues have a `pricePerVisit` while `POST /bookings` "deducts one credit from the user." I assume every booking costs exactly 1 visit credit regardless of venue price, and `pricePerVisit` is retained on the venue record for partner payout calculations and receipts.
+- **Daily capacity enforcement on the current UTC date:** Because venues carry a `dailyCapacity`, `POST /bookings` counts existing bookings for that venue on the current UTC calendar day (`YYYY-MM-DD`) and rejects new bookings with `409 Conflict` when capacity is reached.
+- **10-minute redemption code expiry without automatic credit refund:** Redemption codes (formatted like `FLX-XXXXXX`) expire 10 minutes after booking creation. Attempting to redeem an expired code returns `410 Gone`. Expired credits are not auto-refunded on the fly (a background sweeper or explicit cancellation flow would handle refunds in production).
+- **No auth or caller-role separation:** The brief omits authentication and user vs. gym-staff roles. `POST /bookings` accepts `userId` directly in the body and `POST /bookings/redeem` accepts `redemptionCode` without venue-staff authentication. In production, `userId` would come from the authenticated session and `redeem` would verify the caller belongs to the booking's venue.
+- **In-memory store & single-process atomicity:** Users, venues, and bookings live in in-memory `Map`s seeded on boot and reset on restart. Because credit/capacity checks and redemption state transitions run synchronously in Node's single-threaded event loop, double-spending and double-redemption are prevented without locks (a DB transaction or conditional update would be used in production).
